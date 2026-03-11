@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "generate:board": "node scripts/generate-board-words.mjs",
+    "debug:dictionary": "node scripts/debug-dictionary-api.mjs"
   },
   "dependencies": {
     "next": "16.1.6",
