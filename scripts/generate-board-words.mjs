@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { loadBoardFromTextFile } from "../src/lib/board-file.js";
+import { listBoards, loadBoardFromTextFile } from "../src/lib/board-file.js";
 
 const ROOT = process.cwd();
 const ENV_PATH = path.join(ROOT, ".env.local");
@@ -300,33 +300,43 @@ async function validateCandidates(apiKey, candidates) {
 async function main() {
   const startedAt = Date.now();
   const apiKey = await loadApiKey();
-  const board = await loadBoardFromTextFile();
-  const rows = board.length;
-  const cols = Math.max(...board.map((row) => row.length));
-  const candidates = generateCandidates(board, rows, cols);
-  const words = await validateCandidates(apiKey, candidates);
-  const maxScore = words.reduce((sum, item) => sum + item.score, 0);
+  const boards = await listBoards();
   const generatedAt = new Date().toISOString();
-  const output = `import type { BoardData } from "@/lib/board-types";\n\nexport const BOARD_DATA: BoardData = ${JSON.stringify(
-    {
+  const boardDataMap = {};
+
+  for (const entry of boards) {
+    console.log(`[board-gen] generating ${entry.slug}`);
+    const board = await loadBoardFromTextFile(entry.slug);
+    const rows = board.length;
+    const cols = Math.max(...board.map((row) => row.length));
+    const candidates = generateCandidates(board, rows, cols);
+    const words = await validateCandidates(apiKey, candidates);
+    const maxScore = words.reduce((sum, item) => sum + item.score, 0);
+
+    boardDataMap[entry.slug] = {
       board,
       generatedAt,
       maxScore,
       words,
-    },
+    };
+  }
+
+  const output = `import type { BoardDataMap } from "@/lib/board-types";\n\nexport const BOARD_DATA_MAP: BoardDataMap = ${JSON.stringify(
+    boardDataMap,
     null,
     2,
   )
-    .replace('"board": [', "board: [")
-    .replace('"generatedAt":', "generatedAt:")
-    .replace('"maxScore":', "maxScore:")
-    .replace('"words": [', "words: [")
+    .replace(/"([^"]+)": \{/g, (_, key) => `${JSON.stringify(key)}: {`)
+    .replace(/"board": \[/g, "board: [")
+    .replace(/"generatedAt":/g, "generatedAt:")
+    .replace(/"maxScore":/g, "maxScore:")
+    .replace(/"words": \[/g, "words: [")
     .replace(/"score":/g, "score:")
-    .replace(/"word":/g, "word:")} as const satisfies BoardData;\n`;
+    .replace(/"word":/g, "word:")} as const satisfies BoardDataMap;\n`;
 
   await writeFile(OUTPUT_PATH, output, "utf8");
   console.log(
-    `[board-gen] wrote ${words.length.toLocaleString()} words to ${path.relative(ROOT, OUTPUT_PATH)} in ${Date.now() - startedAt}ms`,
+    `[board-gen] wrote ${boards.length.toLocaleString()} board datasets to ${path.relative(ROOT, OUTPUT_PATH)} in ${Date.now() - startedAt}ms`,
   );
 }
 

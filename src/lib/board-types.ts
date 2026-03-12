@@ -9,3 +9,10 @@ export type BoardData = {
   maxScore: number;
   words: BoardWord[];
 };
+
+export type BoardListEntry = {
+  slug: string;
+  title: string;
+};
+
+export type BoardDataMap = Record<string, BoardData>;

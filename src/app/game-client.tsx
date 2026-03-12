@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import Link from "next/link";
 
-import type { BoardData, BoardWord } from "@/lib/board-types";
+import type { BoardData, BoardListEntry, BoardWord } from "@/lib/board-types";
 import {
   CELL,
   GAP,
@@ -42,9 +43,15 @@ const STORAGE_PREFIX = "skordle-progress:";
 export default function GameClient({
   board,
   boardData,
+  boardName,
+  boards,
+  currentBoardSlug,
 }: {
   board: (string | null)[][];
   boardData: BoardData;
+  boardName: string;
+  boards: BoardListEntry[];
+  currentBoardSlug: string;
 }) {
   const rows = board.length;
   const cols = Math.max(...board.map((row) => row.length));
@@ -62,6 +69,7 @@ export default function GameClient({
   const [path, setPath] = useState<number[]>([]);
   const [score, setScore] = useState(0);
   const [storageReady, setStorageReady] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const dragging = useRef(false);
   const floatingScoreId = useRef(0);
   const floatingNoticeId = useRef(0);
@@ -71,6 +79,7 @@ export default function GameClient({
   const foundRef = useRef(new Set<string>());
   const maxScore = answerWords.reduce((sum, entry) => sum + scoreWord(entry.word), 0);
   const storageKey = `${STORAGE_PREFIX}${JSON.stringify({
+    boardName,
     board,
     generatedAt: boardData.generatedAt,
   })}`;
@@ -147,6 +156,21 @@ export default function GameClient({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!drawerOpen) return undefined;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDrawerOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [drawerOpen]);
 
   function flashMessage(nextMessage: string) {
     setMessage(nextMessage);
@@ -288,19 +312,91 @@ export default function GameClient({
 
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top,#fff7d6_0%,#f6efe2_38%,#d5e4da_100%)] px-5 py-8 text-stone-900">
+      <div
+        className={`fixed inset-0 z-40 bg-stone-950/35 transition ${drawerOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
+        aria-hidden={!drawerOpen}
+        onClick={() => setDrawerOpen(false)}
+      />
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(22rem,calc(100vw-2rem))] flex-col border-r border-white/60 bg-[#f7f0e2]/95 px-5 py-5 shadow-[0_24px_80px_rgba(28,25,23,0.28)] backdrop-blur transition-transform duration-300 ${drawerOpen ? "translate-x-0" : "-translate-x-full"}`}
+        aria-hidden={!drawerOpen}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-700/70">
+              Puzzle List
+            </p>
+            <h2 className="mt-2 text-2xl font-black tracking-[-0.04em] text-stone-900">
+              퍼즐 선택
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(false)}
+            className="rounded-full border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-700"
+            aria-label="퍼즐 목록 닫기"
+          >
+            닫기
+          </button>
+        </div>
+
+        <div className="mt-5 flex-1 overflow-y-auto">
+          <div className="grid gap-2">
+            {boards.map((entry) => {
+              const active = entry.slug === currentBoardSlug;
+
+              return (
+                <Link
+                  key={entry.slug}
+                  href={`/?board=${encodeURIComponent(entry.slug)}`}
+                  onClick={() => setDrawerOpen(false)}
+                  className={`rounded-[20px] border px-4 py-3 text-left transition ${
+                    active
+                      ? "border-emerald-500 bg-emerald-100 text-emerald-900"
+                      : "border-white/80 bg-white/80 text-stone-700 hover:border-stone-300 hover:bg-white"
+                  }`}
+                >
+                  <p className="text-base font-black tracking-[-0.03em]">{entry.title}</p>
+                  <p className="mt-1 text-sm opacity-70">
+                    {active ? "현재 플레이 중" : "이 퍼즐 열기"}
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
       <div className="mx-auto flex max-w-6xl flex-col gap-6 lg:flex-row">
         <section className="rounded-[32px] border border-white/70 bg-white/72 p-6 shadow-[0_24px_80px_rgba(48,55,45,0.14)] backdrop-blur md:p-8">
           <div className="mb-6 flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-700/70">
-                Korean Board Hunt
-              </p>
-              <h1 className="mt-2 text-4xl font-black tracking-[-0.04em] text-stone-900">
-                Skordle
-              </h1>
-              <p className="mt-3 max-w-md text-sm leading-6 text-stone-600">
-                가로, 세로, 대각선으로 이어진 자모를 드래그해 사전에 등재된 단어를 찾으세요.
-              </p>
+            <div className="flex items-start gap-3">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="mt-1 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-white/80 bg-white/90 text-stone-700 shadow-[0_12px_30px_rgba(15,23,42,0.08)] transition hover:-translate-y-0.5 hover:border-stone-300"
+                aria-label="퍼즐 목록 열기"
+              >
+                <span className="flex flex-col gap-1.5">
+                  <span className="block h-0.5 w-5 rounded-full bg-current" />
+                  <span className="block h-0.5 w-5 rounded-full bg-current" />
+                  <span className="block h-0.5 w-5 rounded-full bg-current" />
+                </span>
+              </button>
+              <div>
+                <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-700/70">
+                  Korean Board Hunt
+                </p>
+                <h1 className="mt-2 text-4xl font-black tracking-[-0.04em] text-stone-900">
+                  Skordle
+                </h1>
+                <p className="mt-3 inline-flex rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">
+                  {boardName}
+                </p>
+                <p className="mt-3 max-w-md text-sm leading-6 text-stone-600">
+                  가로, 세로, 대각선으로 이어진 자모를 드래그해 사전에 등재된 단어를 찾으세요.
+                </p>
+              </div>
             </div>
           </div>
 
